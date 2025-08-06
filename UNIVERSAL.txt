@@ -1,0 +1,54 @@
+//@version=5
+strategy("Универсален Индикатор v1.3 (динамичен център + MACD Flip)", overlay=true, default_qty_type=strategy.percent_of_equity, default_qty_value=100)
+
+// ==== Настройки ====
+offsetPixels = input.float(0.0, title="Визуално изместване", step=0.01)
+shiftBars    = input.int(0, title="Изместване във времето (барове)", minval=-50, maxval=50)
+alertTolerance = input.float(0.05, title="Допустимо отклонение за аларма", step=0.01)
+EMA = input.int(1, title="БУЛ/БЕАР ЕМА", minval=1, maxval=200)
+// ==== Индикатори ====
+rsi_val   = ta.rsi(close, 14)
+rsi_norm  = (rsi_val - 50) / 50
+[macd_line, signal_line, _] = ta.macd(close, 12, 26, 9)
+macd_hist = macd_line - signal_line
+macd_norm = macd_hist / 5
+k         = ta.stoch(close, high, low, 14)
+stoch_norm = (k - 50) / 50
+cci_val   = ta.cci(close, 20)
+cci_norm  = cci_val / 100
+mom       = ta.mom(close, 10)
+mom_norm  = mom / close * 10
+
+// ==== Универсален Индикатор ====
+ui_raw       = (rsi_norm + macd_norm + stoch_norm + cci_norm + mom_norm) / 5
+ui           = ta.ema(ui_raw, 5)
+centerLine   = ta.ema(ui, 21)
+ui_deviation = (ui - centerLine) * 2
+
+// ==== MACD Histogram Zero Cross ====
+macdCrossUp   = macd_hist > 0 and macd_hist[1] < 0  // Cross above 0 (bullish)
+macdCrossDown = macd_hist < 0 and macd_hist[1] > 0  // Cross below 0 (bearish)
+
+// ==== Entry Logic: Flip Between Long and Short ====
+var string position = "none"
+
+
+// ==== Аларми ====
+nearZero = math.abs(ui_deviation) < alertTolerance
+trendReversal = ta.cross(ui_deviation, 0)
+//alertcondition(nearZero, title="⚠️ Индикатор близо до 0", message="Индикаторът е в неутрална зона")
+//alertcondition(trendReversal, title="🔁 Обръщане на посоката", message="Индикаторът сменя посоката около центъра")
+
+longTermEMA = ta.ema(close, EMA)
+isBull = close > longTermEMA
+isBear = close < longTermEMA
+
+bgcolor(isBull ? color.new(color.blue, 85) : isBear ? color.new(color.red, 85) : na)
+
+// ==== Визуализация ====
+plot(centerLine, title="Динамична медиана", color=color.blue, linewidth=2)
+plot(ui,         title="Универсален Индикатор (гладък)", color=color.orange, linewidth=1, offset=shiftBars)
+plot(ui_deviation + offsetPixels, title="Отклонение от центъра", style=plot.style_area, color=color.orange, offset=shiftBars)
+hline(0.5,  "Продавай",  color=color.red)
+hline(-0.5, "Купувай",   color=color.green)
+hline(0,    "Нулева линия", color=color.gray)
